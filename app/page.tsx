@@ -1,17 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import TaskCard from "./components/TaskCard";
 import { Task } from "./types/task";
-import { TasksResponse } from "./types/tasksResponse";
+import { JobResponse } from "./types/job";
 
 export default function Home() {
   const [transcript, setTranscript] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(false);
-  const [meta, setMeta] = useState<TasksResponse | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  const stopPolling = () => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopPolling();
+  }, []);
 
   const handleGenerate = async () => {
     if (!transcript.trim()) return;
@@ -19,29 +32,45 @@ export default function Home() {
     setLoading(true);
     setError("");
     setTasks([]);
+    setStatus("processing");
 
     try {
-      const response = await axios.post<TasksResponse>(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/tasks`,
+      const { data } = await axios.post<{ jobId: string }>(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/jobs`,
         transcript,
-        {
-          headers: {
-            "Content-Type": "text/plain",
-          },
-        },
+        { headers: { "Content-Type": "text/plain" } }
       );
+      intervalRef.current = setInterval(async () => {
+        try {
+          const res = await axios.get<JobResponse>(
+            `${process.env.NEXT_PUBLIC_API_URL}/api/jobs/${data.jobId}`
+          );
 
-      setTasks(response.data.tasks);
-      setMeta(response.data);
-    } catch (err: unknown) {
-      if (axios.isAxiosError(err)) {
-        setError(err.response?.data?.message ?? "Failed to generate tasks.");
-      } else {
-        setError("Something went wrong.");
-      }
+          setStatus(res.data.status);
+
+          if (res.data.status === "completed") {
+            setTasks(res.data.result || []);
+            setLoading(false);
+            stopPolling();
+          }
+
+          if (res.data.status === "failed") {
+            setError("Job failed.");
+            setLoading(false);
+            stopPolling();
+          }
+
+        } catch {
+          setError("Error checking job status.");
+          setLoading(false);
+          stopPolling();
+        }
+      }, 3000);
+
+    } catch {
+      setError("Failed to create job.");
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (
@@ -61,24 +90,15 @@ export default function Home() {
           disabled={loading}
           className="mt-4 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
         >
-          {loading ? "Generating..." : "Generate Tasks"}
+          {loading ? "Processing..." : "Generate Tasks"}
         </button>
 
-        {error && <p className="text-red-600 mt-4">{error}</p>}
+        {status === "processing" && (
+          <p className="mt-4 text-blue-600">Processing...</p>
+        )}
 
-        {meta && (
-          <div className="mt-6 bg-white p-4 rounded-lg shadow">
-            <p>
-              <strong>Task Count:</strong> {meta.taskCount}
-            </p>
-            <p>
-              <strong>Has Cycle:</strong> {meta.hasCycle ? "Yes" : "No"}
-            </p>
-            <p>
-              <strong>Has Duplicates:</strong>{" "}
-              {meta.hasDuplicates ? "Yes" : "No"}
-            </p>
-          </div>
+        {error && (
+          <p className="mt-4 text-red-600">{error}</p>
         )}
 
         <div className="mt-8 space-y-4">
