@@ -13,19 +13,57 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
+  const pollingActiveRef = useRef(false);
 
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollJob = async (jobId: string, attempt = 1, delay = 500) => {
+    if (!pollingActiveRef.current) return;
 
-  const stopPolling = () => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
+    try {
+      abortRef.current = new AbortController();
+
+      const res = await axios.get<JobResponse>(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/jobs/${jobId}`,
+        { signal: abortRef.current.signal },
+      );
+
+      const { status, result } = res.data;
+
+      setStatus(status);
+
+      if (status === "completed") {
+        setTasks(result || []);
+        setLoading(false);
+        pollingActiveRef.current = false;
+        return;
+      }
+
+      if (status === "failed") {
+        setError("Job failed.");
+        setLoading(false);
+        pollingActiveRef.current = false;
+        return;
+      }
+
+      if (attempt > 10) {
+        setError("Job timeout.");
+        setLoading(false);
+        pollingActiveRef.current = false;
+        return;
+      }
+      const nextDelay = Math.min(delay * 1.5, 5000);
+
+      setTimeout(() => {
+        pollJob(jobId, attempt + 1, nextDelay);
+      }, delay);
+    } catch (err) {
+      if (axios.isCancel(err)) return;
+
+      setError("Error checking job status.");
+      setLoading(false);
+      pollingActiveRef.current = false;
     }
   };
-
-  useEffect(() => {
-    return () => stopPolling();
-  }, []);
 
   const handleGenerate = async () => {
     if (!transcript.trim()) return;
@@ -41,36 +79,24 @@ export default function Home() {
         transcript,
         { headers: { "Content-Type": "text/plain" } },
       );
-      intervalRef.current = setInterval(async () => {
-        try {
-          const res = await axios.get<JobResponse>(
-            `${process.env.NEXT_PUBLIC_API_URL}/api/jobs/${data.jobId}`,
-          );
 
-          setStatus(res.data.status);
+      abortRef.current?.abort();
 
-          if (res.data.status === "completed") {
-            setTasks(res.data.result || []);
-            setLoading(false);
-            stopPolling();
-          }
+      pollingActiveRef.current = true;
 
-          if (res.data.status === "failed") {
-            setError("Job failed.");
-            setLoading(false);
-            stopPolling();
-          }
-        } catch {
-          setError("Error checking job status.");
-          setLoading(false);
-          stopPolling();
-        }
-      }, 3000);
+      pollJob(data.jobId);
     } catch {
       setError("Failed to create job.");
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    return () => {
+      pollingActiveRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   return (
     <main className="min-h-screen bg-gray-100 py-10 px-6">
