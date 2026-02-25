@@ -39,12 +39,12 @@ export default function Home() {
       const { data } = await axios.post<{ jobId: string }>(
         `${process.env.NEXT_PUBLIC_API_URL}/api/jobs`,
         transcript,
-        { headers: { "Content-Type": "text/plain" } }
+        { headers: { "Content-Type": "text/plain" } },
       );
       intervalRef.current = setInterval(async () => {
         try {
           const res = await axios.get<JobResponse>(
-            `${process.env.NEXT_PUBLIC_API_URL}/api/jobs/${data.jobId}`
+            `${process.env.NEXT_PUBLIC_API_URL}/api/jobs/${data.jobId}`,
           );
 
           setStatus(res.data.status);
@@ -60,14 +60,12 @@ export default function Home() {
             setLoading(false);
             stopPolling();
           }
-
         } catch {
           setError("Error checking job status.");
           setLoading(false);
           stopPolling();
         }
       }, 3000);
-
     } catch {
       setError("Failed to create job.");
       setLoading(false);
@@ -75,47 +73,69 @@ export default function Home() {
   };
 
   return (
-  <main className="min-h-screen bg-gray-100 py-10 px-6">
-    <div className="max-w-6xl mx-auto space-y-8">
+    <main className="min-h-screen bg-gray-100 py-10 px-6">
+      <div className="max-w-6xl mx-auto space-y-8">
+        <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-8">
+          <header className="mb-8">
+            <h1 className="text-3xl font-bold text-gray-900">InsightBoardAI</h1>
+            <p className="text-gray-500 mt-2 text-sm">
+              Convert your meeting transcript into structured task dependencies.
+            </p>
+          </header>
 
-      <div className="bg-white rounded-2xl shadow-md border p-6">
-        <h1 className="text-3xl font-bold mb-6">InsightBoardAI</h1>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleGenerate();
+            }}
+            className="space-y-6"
+          >
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="meetingText"
+                className="text-sm font-semibold text-gray-700"
+              >
+                Meeting Transcript
+              </label>
 
-        <textarea
-          className="w-full border rounded-lg p-4 h-64 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          placeholder="Paste meeting transcript here..."
-          value={transcript}
-          onChange={(e) => setTranscript(e.target.value)}
-        />
+              <textarea
+                id="meetingText"
+                name="meetingText"
+                className="w-full h-72 rounded-xl border border-gray-300 bg-gray-50 p-4 text-sm leading-relaxed shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                placeholder="Paste your meeting transcript here..."
+                value={transcript}
+                onChange={(e) => setTranscript(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="text-sm">
+                {status === "processing" && (
+                  <span className="text-blue-600">Processing...</span>
+                )}
+                {error && <span className="text-red-600">{error}</span>}
+              </div>
 
-        <button
-          onClick={handleGenerate}
-          disabled={loading}
-          className="mt-4 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "Processing..." : "Generate Tasks"}
-        </button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? "Processing..." : "Generate Tasks"}
+              </button>
+            </div>
+          </form>
+        </div>
 
-        {status === "processing" && (
-          <p className="mt-4 text-blue-600">Processing...</p>
-        )}
+        {tasks.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-md border p-6">
+            <h2 className="text-xl font-semibold mb-4">
+              Your Task Dependency Graph
+            </h2>
 
-        {error && (
-          <p className="mt-4 text-red-600">{error}</p>
+            <TaskGraph tasks={tasks} />
+          </div>
         )}
       </div>
-
-      {tasks.length > 0 && (
-        <div className="bg-white rounded-2xl shadow-md border p-6">
-          <h2 className="text-xl font-semibold mb-4">
-            Task Dependency Graph
-          </h2>
-
-          <TaskGraph tasks={tasks} />
-        </div>
-      )}
-
-    </div>
-  </main>
-);
+    </main>
+  );
 }
