@@ -2,9 +2,10 @@
 
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
-import TaskCard from "./components/TaskCard";
+// import TaskCard from "./components/TaskCard";
 import { Task } from "./types/task";
 import { JobResponse } from "./types/job";
+import TaskGraph from "./components/TaskGraph";
 
 export default function Home() {
   const [transcript, setTranscript] = useState("");
@@ -74,8 +75,10 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-4xl mx-auto">
+  <main className="min-h-screen bg-gray-100 py-10 px-6">
+    <div className="max-w-6xl mx-auto space-y-8">
+
+      <div className="bg-white rounded-2xl shadow-md border p-6">
         <h1 className="text-3xl font-bold mb-6">InsightBoardAI</h1>
 
         <textarea
@@ -100,13 +103,19 @@ export default function Home() {
         {error && (
           <p className="mt-4 text-red-600">{error}</p>
         )}
-
-        <div className="mt-8 space-y-4">
-          {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} />
-          ))}
-        </div>
       </div>
-    </main>
-  );
+
+      {tasks.length > 0 && (
+        <div className="bg-white rounded-2xl shadow-md border p-6">
+          <h2 className="text-xl font-semibold mb-4">
+            Task Dependency Graph
+          </h2>
+
+          <TaskGraph tasks={tasks} />
+        </div>
+      )}
+
+    </div>
+  </main>
+);
 }
